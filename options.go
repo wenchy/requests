@@ -29,6 +29,7 @@ type Options struct {
 	Files map[string]*os.File
 
 	// different response body types
+	Stream bool
 	ToText *string
 	ToJSON any
 
@@ -308,6 +309,14 @@ func Files(files map[string]*os.File) Option {
 			opts.Files = files
 		}
 		opts.bodyType = bodyTypeFiles
+	}
+}
+
+// Stream leaves successful response bodies open for the caller to read and close
+// with Response.Raw. It cannot be combined with ToText, ToJSON or a response dump.
+func Stream(yes bool) Option {
+	return func(opts *Options) {
+		opts.Stream = yes
 	}
 }
 

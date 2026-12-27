@@ -2,6 +2,7 @@ package requests
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httputil"
 	"time"
@@ -50,12 +51,18 @@ func NewClient(setters ...ClientOption) *Client {
 }
 
 // request is the common func to send an HTTP request.
-func (c *Client) request(method, url string, opts *Options, body []byte) (*Response, error) {
+func (c *Client) request(method, url string, opts *Options, body []byte) (resp *Response, err error) {
 	ctx := opts.ctx
 	if opts.Timeout > 0 { // ctx with timeout if specified
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, opts.Timeout)
-		defer cancel()
+		defer func() {
+			if resp != nil && resp.stream && err == nil {
+				resp.Body = &cancelBody{ReadCloser: resp.Body, cancel: cancel}
+			} else {
+				cancel()
+			}
+		}()
 	}
 	r, err := newRequest(ctx, method, url, opts, body)
 	if err != nil {
@@ -85,8 +92,7 @@ func (c *Client) request(method, url string, opts *Options, body []byte) (*Respo
 // do sends an HTTP request and returns an HTTP response, following policy
 // (such as redirects, cookies, auth) as configured on the client.
 func (c *Client) do(_ context.Context, r *Request) (*Response, error) {
-	// If the returned error is nil, the Response will contain
-	// a non-nil Body which the user is expected to close.
+	// newResponse closes the body unless it returns a successful stream.
 	resp, err := c.client.Do(r.Request)
 	if err != nil {
 		return nil, err
@@ -141,5 +147,8 @@ func (c *Client) Delete(url string, options ...Option) (*Response, error) {
 
 func (c *Client) callMethod(method, url string, options ...Option) (*Response, error) {
 	opts := parseOptions(options...)
+	if opts.Stream && (opts.ToText != nil || opts.ToJSON != nil || opts.DumpResponse != nil) {
+		return nil, errors.New("requests: Stream cannot be combined with ToText, ToJSON or a response dump")
+	}
 	return dispatchers[opts.bodyType](c, method, url, opts)
 }
