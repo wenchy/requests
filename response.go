@@ -1,6 +1,7 @@
 package requests
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,23 +11,44 @@ import (
 // Response is a wrapper of http.Response.
 type Response struct {
 	*http.Response
-	body []byte // auto filled from Response.Body
+	body   []byte
+	stream bool
 }
 
-// newResponse reads and closes Response.Body. Then check the HTTP status
-// in Response.StatusCode. It will return an error with status and text
-// body embedded if status code is not 2xx, and none-nil response is also
-// returned.
+type cancelBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (b *cancelBody) Close() error {
+	defer b.cancel()
+	return b.ReadCloser.Close()
+}
+
+// Raw returns the live body for a successful streamed response, or nil otherwise.
+// The caller must close it. Bytes, Text and JSON only use the buffered body.
+func (r *Response) Raw() io.ReadCloser {
+	if !r.stream {
+		return nil
+	}
+	return r.Body
+}
+
 func newResponse(resp *http.Response, opts *Options) (*Response, error) {
 	r := &Response{
 		Response: resp,
+	}
+	success := resp.StatusCode >= 200 && resp.StatusCode <= 299
+	if opts.Stream && success {
+		r.stream = true
+		return r, nil
 	}
 	if err := r.readAndCloseBody(); err != nil {
 		return nil, err
 	}
 	// return error with status and text body embedded if status code
 	// is not 2xx, and response is also returned.
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+	if !success {
 		// TODO: only extracts 128 bytes from body.
 		return r, errors.New(resp.Status + " " + r.Text())
 	}

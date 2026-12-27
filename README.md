@@ -17,7 +17,7 @@ An elegant and simple HTTP client package, which learned a lot from the well-kno
 
 **requests** solves these issues by:
 
-- always closing the response body,
+- closing the response body by default,
 - checking status codes by default,
 - optional `context.Context` parameter,
 - and simplifying the boilerplate.
@@ -35,7 +35,7 @@ An elegant and simple HTTP client package, which learned a lot from the well-kno
 - [x] Unicode Response Bodies
 - [x] HTTP(S) Proxy Support
 - [ ] Multipart File Uploads
-- [ ] Streaming Downloads
+- [x] Streaming Downloads
 - [x] Connection Timeouts
 - [ ] Chunked Requests
 - [ ] .netrc Support
@@ -43,6 +43,23 @@ An elegant and simple HTTP client package, which learned a lot from the well-kno
 - [x] Interceptor Support
 
 ## Examples
+
+### Streaming downloads
+
+With `Stream(true)`, read and close the body yourself on success. Non-2xx
+responses are still buffered and closed automatically. Combining streaming
+with `ToText`, `ToJSON` or a response dump returns an error before sending.
+
+```go
+resp, err := requests.Get(url, requests.Stream(true))
+if err != nil {
+    return err
+}
+body := resp.Raw()
+defer body.Close()
+_, err = io.Copy(dst, body)
+return err
+```
 
 ### Simple GET a text
 
