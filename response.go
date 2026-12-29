@@ -1,6 +1,7 @@
 package requests
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -32,6 +33,9 @@ func newResponse(resp *http.Response, opts *Options) (*Response, error) {
 	}
 	if opts.ToText != nil {
 		*opts.ToText = r.Text()
+	}
+	if opts.ToBytes != nil {
+		*opts.ToBytes = bytes.Clone(r.Bytes())
 	}
 	if opts.ToJSON != nil {
 		if err := r.JSON(opts.ToJSON); err != nil {
