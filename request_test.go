@@ -122,6 +122,31 @@ func TestGet(t *testing.T) {
 	}
 }
 
+func TestToBytes(t *testing.T) {
+	body := []byte{0x00, 0xff, 0x80, 0x0a}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/missing" {
+			w.WriteHeader(http.StatusNotFound)
+		}
+		_, err := w.Write(body)
+		assert.NoError(t, err)
+	}))
+	defer server.Close()
+
+	var got []byte
+	resp, err := Get(server.URL, ToBytes(&got))
+	if !assert.NoError(t, err) || !assert.Equal(t, body, got) {
+		return
+	}
+	got[0] = 1
+	assert.Equal(t, body, resp.Bytes())
+
+	got = []byte("unchanged")
+	_, err = Get(server.URL+"/missing", ToBytes(&got))
+	assert.Error(t, err)
+	assert.Equal(t, []byte("unchanged"), got)
+}
+
 func TestGetWithContext(t *testing.T) {
 	testServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(100 * time.Millisecond)
@@ -451,6 +476,7 @@ func TestPostJSON(t *testing.T) {
 
 	var jsonResp EchoResponse
 	var textResp string
+	var bytesResp []byte
 	var reqDump, respDump string
 	type args struct {
 		url     string
@@ -474,6 +500,7 @@ func TestPostJSON(t *testing.T) {
 					JSON(&EchoRequest{ID: 1, Name: "Hello"}),
 					ToJSON(&jsonResp),
 					ToText(&textResp),
+					ToBytes(&bytesResp),
 					Dump(&reqDump, &respDump),
 				},
 			},
@@ -492,6 +519,9 @@ func TestPostJSON(t *testing.T) {
 				t.Logf("headers: %+v", got.Headers())
 				t.Logf("cookies: %+v", got.Cookies())
 				t.Logf("body: %+v", got.Text())
+				assert.Equal(t, got.Bytes(), bytesResp)
+				assert.Equal(t, string(bytesResp), textResp)
+				assert.Equal(t, EchoResponse{ID: 1, Name: "echo Hello"}, jsonResp)
 				t.Logf("body(text): %+v", textResp)
 				t.Logf("body(json): %+v", jsonResp)
 				t.Logf("Request(dump):\n%s", reqDump)

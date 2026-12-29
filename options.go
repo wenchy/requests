@@ -29,8 +29,9 @@ type Options struct {
 	Files map[string]*os.File
 
 	// different response body types
-	ToText *string
-	ToJSON any
+	ToText  *string
+	ToBytes *[]byte
+	ToJSON  any
 
 	// auth
 	AuthInfo *auth.AuthInfo
@@ -315,6 +316,13 @@ func Files(files map[string]*os.File) Option {
 func ToText(v *string) Option {
 	return func(opts *Options) {
 		opts.ToText = v
+	}
+}
+
+// ToBytes stores a copy of the response body in v for 2xx responses.
+func ToBytes(v *[]byte) Option {
+	return func(opts *Options) {
+		opts.ToBytes = v
 	}
 }
 
