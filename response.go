@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 )
 
 // Response is a wrapper of http.Response.
@@ -115,4 +116,24 @@ func (r *Response) Cookies() map[string]*http.Cookie {
 		cookies[c.Name] = c
 	}
 	return cookies
+}
+
+// Download saves the buffered body of a successful response to a new file.
+// The caller supplies the full destination path, including the filename.
+// If the file already exists, Download returns an error matching os.ErrExist.
+// The body remains available through Bytes, Text and JSON.
+func (r *Response) Download(path string) error {
+	if code := r.StatusCode(); code < 200 || code > 299 || r.body == nil {
+		return errors.New("requests: download requires a buffered 2xx response")
+	}
+
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(r.body)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return errors.Join(err, os.Remove(path))
+	}
+	return nil
 }
